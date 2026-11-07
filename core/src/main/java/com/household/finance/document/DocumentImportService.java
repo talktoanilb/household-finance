@@ -3,6 +3,7 @@ package com.household.finance.document;
 import com.household.finance.document.ai.AiReader;
 import com.household.finance.document.ai.AiReading;
 import com.household.finance.document.ai.AiUnavailableException;
+import com.household.finance.statement.PdfPageRenderer;
 import com.household.finance.statement.PdfTextExtractor;
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -40,16 +41,20 @@ import org.springframework.transaction.annotation.Transactional;
  * the box again on a retry does not pay for a second call. Only a photo already COMMITTED to a transaction is
  * refused outright.
  * <p>
- * {@link #uploadPdfBill(long, long, byte[])} is the same flow for a bill with a text layer in its PDF (not a
- * scan): its text is extracted locally with PDFBox, then read with the same {@link DocumentExtractor} and
- * {@link DocumentVerifier} as a photo's OCR text, in the same {@code document_imports} table. No picture exists
- * for a text-layer PDF, so AI reading is not offered for it; a scanned PDF is refused rather than misread.
+ * {@link #uploadPdfBill(long, long, byte[])} is the same flow for a bill submitted as a PDF rather than a photo,
+ * read with the same {@link DocumentExtractor} and {@link DocumentVerifier} as a photo's OCR text, in the same
+ * {@code document_imports} table. A PDF with a text layer has that text extracted locally with PDFBox. A PDF with
+ * no text layer (a scan) has its pages rendered to images with PDFBox and read with the same OCR engine as a
+ * photo, so a scanned PDF bill is not refused, just read a different way. No picture is sent anywhere for either
+ * kind of PDF, so AI reading is not offered for a PDF bill.
  */
 @Service
 public class DocumentImportService {
 
     static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
     static final int MAX_PDF_BYTES = 10 * 1024 * 1024;
+    /** A bill is normally one page; a few more are read in case of a cover sheet, but a long document is not a bill. */
+    static final int MAX_SCAN_PAGES = 5;
 
     /** Four or more groups of 4 digits separated by a space or dash: how a full card number is usually printed or
      * typed, e.g. "4242 4242 4242 4242". Always treated as a possible full card number. */
@@ -71,30 +76,40 @@ public class DocumentImportService {
         throw new IOException("PDF bill reading is not set up.");
     };
 
+    private static final PdfPageRenderer NO_PDF_PAGES = (pdf, maxPages) -> {
+        throw new IOException("Scanned PDF reading is not set up.");
+    };
+
     private final JdbcTemplate jdbc;
     private final OcrEngine ocr;
     private final AiReader ai;
     private final PdfTextExtractor pdfText;
+    private final PdfPageRenderer pdfPages;
     private final Clock clock;
 
     @Autowired
-    public DocumentImportService(JdbcTemplate jdbc, OcrEngine ocr, AiReader ai, PdfTextExtractor pdfText) {
-        this(jdbc, ocr, ai, pdfText, Clock.systemDefaultZone());
+    public DocumentImportService(JdbcTemplate jdbc, OcrEngine ocr, AiReader ai, PdfTextExtractor pdfText, PdfPageRenderer pdfPages) {
+        this(jdbc, ocr, ai, pdfText, pdfPages, Clock.systemDefaultZone());
     }
 
     DocumentImportService(JdbcTemplate jdbc, OcrEngine ocr, Clock clock) {
-        this(jdbc, ocr, NO_AI, NO_PDF, clock);
+        this(jdbc, ocr, NO_AI, NO_PDF, NO_PDF_PAGES, clock);
     }
 
     DocumentImportService(JdbcTemplate jdbc, OcrEngine ocr, AiReader ai, Clock clock) {
-        this(jdbc, ocr, ai, NO_PDF, clock);
+        this(jdbc, ocr, ai, NO_PDF, NO_PDF_PAGES, clock);
     }
 
     DocumentImportService(JdbcTemplate jdbc, OcrEngine ocr, AiReader ai, PdfTextExtractor pdfText, Clock clock) {
+        this(jdbc, ocr, ai, pdfText, NO_PDF_PAGES, clock);
+    }
+
+    DocumentImportService(JdbcTemplate jdbc, OcrEngine ocr, AiReader ai, PdfTextExtractor pdfText, PdfPageRenderer pdfPages, Clock clock) {
         this.jdbc = jdbc;
         this.ocr = ocr;
         this.ai = ai;
         this.pdfText = pdfText;
+        this.pdfPages = pdfPages;
         this.clock = clock;
     }
 
@@ -378,11 +393,36 @@ public class DocumentImportService {
             return DocumentOutcome.rejected("The PDF could not be read. It may be damaged or password-protected."
                     + " Nothing was saved.");
         }
-        if (text == null || text.isBlank()) {
-            return DocumentOutcome.rejected("This PDF has no readable text. It may be a scan, which is not supported yet."
-                    + " Nothing was saved. Enter the item by hand.");
+
+        List<String> readings;
+        List<String> scanNotes = List.of();
+        if (text != null && !text.isBlank()) {
+            readings = List.of(text);
+        } else {
+            // No text layer: this is a scan. Its pages are rendered to images and read the same way a photo is.
+            List<byte[]> pages;
+            try {
+                pages = pdfPages.renderPages(pdf, MAX_SCAN_PAGES);
+            } catch (IOException | RuntimeException ex) {
+                return DocumentOutcome.rejected("This PDF has no readable text and could not be rendered as a scan."
+                        + " Nothing was saved. Enter the item by hand.");
+            }
+            readings = new ArrayList<>();
+            for (byte[] page : pages) {
+                try {
+                    readings.addAll(ocr.readAll(page));
+                } catch (IOException | RuntimeException ex) {
+                    // One unreadable page should not block the others; it just contributes nothing.
+                }
+            }
+            if (readings.stream().allMatch(t -> t == null || t.isBlank())) {
+                return DocumentOutcome.rejected("No text could be read from this scanned PDF. Nothing was saved."
+                        + " Enter the item by hand.");
+            }
+            scanNotes = List.of("This PDF had no text layer, so it was read as a scan. Check the values against the document.");
         }
-        DocumentExtractor.Extracted x = DocumentExtractor.extractAll(List.of(text));
+
+        DocumentExtractor.Extracted x = DocumentExtractor.extractAll(readings.stream().map(t -> t == null ? "" : t).toList());
         if (!x.hasAmountOrDate()) {
             return DocumentOutcome.rejected("No amount or date could be read from this PDF. Nothing was saved."
                     + " Enter the item by hand.");
@@ -399,7 +439,8 @@ public class DocumentImportService {
                 proposedDate, userId);
         audit(householdId, userId, "DOCUMENT_PDF_UPLOADED", importId);
 
-        List<String> messages = new ArrayList<>(x.notes());
+        List<String> messages = new ArrayList<>(scanNotes);
+        messages.addAll(x.notes());
         messages.addAll(DocumentVerifier.verify(proposal, LocalDate.now(clock)));
         return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, proposal, messages);
     }

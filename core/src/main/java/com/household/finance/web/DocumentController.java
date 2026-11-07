@@ -49,7 +49,10 @@ public class DocumentController {
         return respond(documents.upload(who.householdId(), who.userId(), file.getBytes(), useAi));
     }
 
-    /** A bill as a PDF with a text layer (not a photo, not a scan). No AI reading is offered here. */
+    /**
+     * A bill submitted as a PDF rather than a photo. A text-layer PDF has its text read directly; a scanned PDF
+     * (no text layer) has its pages rendered and read by OCR instead. No AI reading is offered for either.
+     */
     @PostMapping(path = "/documents/pdf-bill", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentOutcome> uploadPdfBill(@RequestParam("file") MultipartFile file) throws IOException {
         LocalIdentity.Who who = identity.current();
