@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -142,7 +143,7 @@ public class DocumentImportService {
             ExistingImport e = found.get(0);
             if (!"NEEDS_CONFIRMATION".equals(e.status())) {
                 return new DocumentOutcome(DocumentOutcome.Status.ALREADY_IMPORTED, null, null, null,
-                        List.of("This exact photo was already uploaded. Nothing was changed."));
+                        List.of("This exact photo was already uploaded. Nothing was changed."), Map.of());
             }
             return resumePending(householdId, userId, image, useAi, e);
         }
@@ -238,7 +239,7 @@ public class DocumentImportService {
 
         List<String> messages = new ArrayList<>(notes);
         messages.addAll(DocumentVerifier.verify(proposal, LocalDate.now(clock)));
-        return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, proposal, messages);
+        return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, proposal, messages, x.fieldCandidates());
     }
 
     /**
@@ -327,7 +328,7 @@ public class DocumentImportService {
         DocumentFields proposal = new DocumentFields(kind, vendor, total, date, subtotal, tax);
         List<String> messages = new ArrayList<>(notes);
         messages.addAll(DocumentVerifier.verify(proposal, LocalDate.now(clock)));
-        return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, e.id(), null, proposal, messages);
+        return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, e.id(), null, proposal, messages, Map.of());
     }
 
     /** True when the OCR text has something shaped like a full card or account number; see the two patterns above. */
@@ -378,12 +379,12 @@ public class DocumentImportService {
             ExistingImport e = found.get(0);
             if (!"NEEDS_CONFIRMATION".equals(e.status())) {
                 return new DocumentOutcome(DocumentOutcome.Status.ALREADY_IMPORTED, null, null, null,
-                        List.of("This exact PDF was already uploaded. Nothing was changed."));
+                        List.of("This exact PDF was already uploaded. Nothing was changed."), Map.of());
             }
             // Re-picking the same PDF just shows its stored values again; there is no AI merge to try for a PDF.
             DocumentFields stored = new DocumentFields(e.kind(), e.vendor(), e.amount(), e.date(), e.subtotal(), e.tax());
             List<String> messages = new ArrayList<>(DocumentVerifier.verify(stored, LocalDate.now(clock)));
-            return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, e.id(), null, stored, messages);
+            return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, e.id(), null, stored, messages, Map.of());
         }
 
         String text;
@@ -442,7 +443,7 @@ public class DocumentImportService {
         List<String> messages = new ArrayList<>(scanNotes);
         messages.addAll(x.notes());
         messages.addAll(DocumentVerifier.verify(proposal, LocalDate.now(clock)));
-        return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, proposal, messages);
+        return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, proposal, messages, x.fieldCandidates());
     }
 
     /** Starts with "%PDF-", up to 10 MB. Returns a plain message, or null when the bytes look like a usable PDF. */
@@ -490,7 +491,7 @@ public class DocumentImportService {
 
         List<String> problems = DocumentVerifier.verify(confirmed, LocalDate.now(clock));
         if (!problems.isEmpty()) {
-            return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, confirmed, problems);
+            return new DocumentOutcome(DocumentOutcome.Status.NEEDS_CONFIRMATION, importId, null, confirmed, problems, Map.of());
         }
 
         String status = confirmed.kind() == DocumentKind.BILL ? "PENDING" : "POSTED";
@@ -508,7 +509,7 @@ public class DocumentImportService {
                 """, transactionId, importId);
         audit(householdId, userId, "DOCUMENT_CONFIRMED", importId);
         return new DocumentOutcome(DocumentOutcome.Status.COMMITTED, importId, transactionId, confirmed,
-                List.of("Saved 1 transaction."));
+                List.of("Saved 1 transaction."), Map.of());
     }
 
     @Transactional
@@ -524,7 +525,7 @@ public class DocumentImportService {
         }
         audit(householdId, userId, "DOCUMENT_CANCELLED", importId);
         return new DocumentOutcome(DocumentOutcome.Status.CANCELLED, importId, null, null,
-                List.of("Upload cancelled. Nothing was saved."));
+                List.of("Upload cancelled. Nothing was saved."), Map.of());
     }
 
     /** PNG and JPEG only, up to 10 MB. Returns a plain message, or null when the bytes look like a usable image. */

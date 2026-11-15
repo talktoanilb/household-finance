@@ -27,6 +27,9 @@
   .msg ul { margin:.25rem 0 0; padding-left:1.2rem; }
   .q { border:1px solid var(--line); border-radius:6px; padding:.7rem .8rem; margin:.6rem 0; }
   .q .actions { margin-top:.6rem; } .q input { width:8rem; }
+  .candidates { display:flex; gap:.4rem; flex-wrap:wrap; margin:.35rem 0 0; }
+  .candidates:empty { margin:0; }
+  .chip { width:auto; padding:.25rem .6rem; font-size:.85rem; border-radius:999px; background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -65,12 +68,24 @@
     <label for="vendor">Vendor</label>
     <input id="vendor" type="text" maxlength="80" autocomplete="off">
     <div class="row">
-      <div><label for="amount">Total</label><input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
-      <div><label for="date" id="dateLabel">Date</label><input id="date" type="date"></div>
+      <div>
+        <label for="amount">Total</label><input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        <div class="candidates" id="amountCandidates"></div>
+      </div>
+      <div>
+        <label for="date" id="dateLabel">Date</label><input id="date" type="date">
+        <div class="candidates" id="dateCandidates"></div>
+      </div>
     </div>
     <div class="row">
-      <div><label for="subtotal">Subtotal (optional)</label><input id="subtotal" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
-      <div><label for="tax">Tax (optional)</label><input id="tax" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+      <div>
+        <label for="subtotal">Subtotal (optional)</label><input id="subtotal" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        <div class="candidates" id="subtotalCandidates"></div>
+      </div>
+      <div>
+        <label for="tax">Tax (optional)</label><input id="tax" inputmode="decimal" placeholder="0.00" autocomplete="off">
+        <div class="candidates" id="taxCandidates"></div>
+      </div>
     </div>
     <div class="actions">
       <button type="submit" id="save">Save</button>
@@ -138,10 +153,33 @@
     updateDateLabel();
   }
 
+  var CANDIDATE_FIELDS = ['amount', 'subtotal', 'tax', 'date'];
+
+  // A value the reader saw but could not settle on its own (two different totals read, say) shown as buttons,
+  // so picking one is a click instead of typing a number back in from the paper.
+  function renderCandidates(candidates) {
+    candidates = candidates || {};
+    CANDIDATE_FIELDS.forEach(function (field) {
+      var box = $(field + 'Candidates');
+      box.textContent = '';
+      var values = candidates[field];
+      if (!values || !values.length) { return; }
+      values.forEach(function (v) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip';
+        b.textContent = v;
+        b.addEventListener('click', function () { $(field).value = v; });
+        box.appendChild(b);
+      });
+    });
+  }
+
   function resetUpload() {
     importId = null;
     $('review').hidden = true;
     $('file').value = '';
+    renderCandidates(null);
   }
 
   function money(id, name) {
@@ -190,6 +228,7 @@
       if (r.ok && b && b.status === 'NEEDS_CONFIRMATION') {
         importId = b.importId;
         fillForm(b.proposal);
+        renderCandidates(b.candidates);
         $('review').hidden = false;
         show(b.messages && b.messages.length ? b.messages : ['Read. Check each value against the paper, then save.'],
              b.messages && b.messages.length ? 'warn' : 'ok');

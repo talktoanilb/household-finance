@@ -74,6 +74,22 @@ class DocumentExtractorTest {
         assertEquals(DocumentKind.RECEIPT, x.kind());
         assertNull(x.total());
         assertTrue(x.notes().get(0).contains("8.31") && x.notes().get(0).contains("9.31"), x.notes().toString());
+        // The same two numbers are offered as plain candidates, so a caller can let the user pick instead of retype.
+        assertEquals(java.util.List.of("8.31", "9.31"), x.candidates().get("total"));
+        assertEquals(java.util.List.of("8.31", "9.31"), x.fieldCandidates().get("amount"));
+    }
+
+    @Test
+    void twoDatesGiveTheirOwnCandidateList() {
+        DocumentExtractor.Extracted x = DocumentExtractor.extract("""
+                CORNER GROCERY
+                10/18/2026 14:32
+                10/19/2026 09:05
+                TOTAL             8.31
+                Return by 11/17/2026
+                """);
+        assertEquals(java.util.List.of("2026-10-18", "2026-10-19"), x.candidates().get("date"));
+        assertEquals(java.util.List.of("2026-10-18", "2026-10-19"), x.fieldCandidates().get("date"));
     }
 
     @Test
@@ -179,6 +195,7 @@ class DocumentExtractorTest {
                 "TEST MARKET\nTOTAL 7.57\n", "TEST MARKET\nTOTAL 7.67\n"));
         assertNull(x.total());
         assertTrue(x.notes().stream().anyMatch(n -> n.contains("7.57") && n.contains("7.67")));
+        assertEquals(java.util.List.of("7.57", "7.67"), x.fieldCandidates().get("amount"));
     }
 
     @Test
@@ -211,5 +228,7 @@ class DocumentExtractorTest {
                 "TEST MARKET\nSUBTOTAL 6.99\nTAX 0.58\nVisa 7.87\n", "TEST MARKET\nSUBTOTAL 6.99\nTAX 0.68\nVisa 7.87\n"));
         assertNull(x.total());
         assertTrue(x.notes().stream().anyMatch(n -> n.contains("7.57 or 7.67")));
+        assertEquals(java.util.List.of("7.57", "7.67"), x.fieldCandidates().get("amount"));
+        assertEquals(java.util.List.of("0.58", "0.68"), x.fieldCandidates().get("tax"));
     }
 }

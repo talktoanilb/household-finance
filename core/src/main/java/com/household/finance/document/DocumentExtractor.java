@@ -4,9 +4,11 @@ import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -17,12 +19,16 @@ import java.util.regex.Pattern;
  * <p>
  * It only proposes. When the text has two different candidates for a value (two totals, two dates, two tax
  * lines) it proposes nothing for that value and says so in {@code notes}, so the user is asked instead of guessed at.
- * Notes are built from numbers only, never from document text. Dates are read as month/day/year (US).
+ * The same candidates are also kept as plain values in {@code candidates}, keyed by field name ("total",
+ * "subtotal", "tax", "date", "due date"), so a caller can offer them as choices instead of making the user retype
+ * one of the numbers already seen. Notes are built from numbers only, never from document text. Dates are read as
+ * month/day/year (US).
  */
 public final class DocumentExtractor {
 
     public record Extracted(DocumentKind kind, String vendor, BigDecimal total, BigDecimal subtotal, BigDecimal tax,
-                            LocalDate documentDate, LocalDate dueDate, List<String> notes) {
+                            LocalDate documentDate, LocalDate dueDate, List<String> notes,
+                            Map<String, List<String>> candidates) {
 
         public boolean isEmpty() {
             return vendor == null && total == null && subtotal == null && tax == null
@@ -32,6 +38,39 @@ public final class DocumentExtractor {
         /** A photo is only worth showing to the user when at least an amount or a date was found, not just a name. */
         public boolean hasAmountOrDate() {
             return total != null || documentDate != null || dueDate != null;
+        }
+
+        /**
+         * The same candidates, renamed to the field names of {@link DocumentFields} ("amount" instead of "total"),
+         * with "date" and "due date" candidates merged into one "date" list, for a caller that only shows the
+         * user a single proposal with those field names.
+         */
+        public Map<String, List<String>> fieldCandidates() {
+            Map<String, List<String>> out = new LinkedHashMap<>();
+            if (candidates.containsKey("total")) {
+                out.put("amount", candidates.get("total"));
+            }
+            if (candidates.containsKey("subtotal")) {
+                out.put("subtotal", candidates.get("subtotal"));
+            }
+            if (candidates.containsKey("tax")) {
+                out.put("tax", candidates.get("tax"));
+            }
+            List<String> dates = new ArrayList<>();
+            if (candidates.containsKey("date")) {
+                dates.addAll(candidates.get("date"));
+            }
+            if (candidates.containsKey("due date")) {
+                for (String d : candidates.get("due date")) {
+                    if (!dates.contains(d)) {
+                        dates.add(d);
+                    }
+                }
+            }
+            if (!dates.isEmpty()) {
+                out.put("date", dates);
+            }
+            return out;
         }
     }
 
@@ -63,8 +102,9 @@ public final class DocumentExtractor {
 
     public static Extracted extract(String ocrText) {
         List<String> notes = new ArrayList<>();
+        Map<String, List<String>> candidates = new LinkedHashMap<>();
         if (ocrText == null || ocrText.isBlank()) {
-            return new Extracted(DocumentKind.UNKNOWN, null, null, null, null, null, null, notes);
+            return new Extracted(DocumentKind.UNKNOWN, null, null, null, null, null, null, notes, candidates);
         }
         List<String> lines = ocrText.lines().toList();
 
@@ -127,22 +167,25 @@ public final class DocumentExtractor {
             }
         }
 
-        BigDecimal subtotal = single(new LinkedHashSet<>(subtotals), "subtotal", notes);
-        BigDecimal tax = taxes.size() > 1 ? null : single(new LinkedHashSet<>(taxes), "tax", notes);
+        BigDecimal subtotal = single(new LinkedHashSet<>(subtotals), "subtotal", notes, candidates);
+        BigDecimal tax = taxes.size() > 1 ? null : single(new LinkedHashSet<>(taxes), "tax", notes, candidates);
         if (taxes.size() > 1) {
-            notes.add("More than one tax line was found, so the tax was not read.");
+            Set<String> sorted = new TreeSet<>();
+            taxes.forEach(t -> sorted.add(t.toPlainString()));
+            notes.add("More than one tax line was found (" + String.join(" and ", sorted) + "), so the tax was not read.");
+            candidates.put("tax", List.copyOf(sorted));
         }
 
         DocumentKind kind;
         BigDecimal total;
         if (billLabelSeen) {
             kind = DocumentKind.BILL;
-            total = single(billTotals, "total", notes);
+            total = single(billTotals, "total", notes, candidates);
         } else {
             if (!receiptTotals.isEmpty()) {
-                total = single(receiptTotals, "total", notes);
+                total = single(receiptTotals, "total", notes, candidates);
             } else {
-                Fallback fallback = fallbackTotal(subtotal, subtotalLine, taxes, amountOnLine, tenders, notes);
+                Fallback fallback = fallbackTotal(subtotal, subtotalLine, taxes, amountOnLine, tenders, notes, candidates);
                 total = fallback.total();
                 if (tax == null && fallback.inferredTax() != null) {
                     tax = fallback.inferredTax();
@@ -151,11 +194,11 @@ public final class DocumentExtractor {
             kind = receiptLabelSeen || total != null || subtotal != null ? DocumentKind.RECEIPT : DocumentKind.UNKNOWN;
         }
 
-        LocalDate due = singleDate(dueDates, "due date", notes);
+        LocalDate due = singleDate(dueDates, "due date", notes, candidates);
         Set<LocalDate> documentDates = !billDates.isEmpty() ? billDates : otherDates;
-        LocalDate documentDate = singleDate(documentDates, "date", notes);
+        LocalDate documentDate = singleDate(documentDates, "date", notes, candidates);
 
-        return new Extracted(kind, guessVendor(lines), total, subtotal, tax, documentDate, due, List.copyOf(notes));
+        return new Extracted(kind, guessVendor(lines), total, subtotal, tax, documentDate, due, List.copyOf(notes), candidates);
     }
 
     /**
@@ -172,11 +215,12 @@ public final class DocumentExtractor {
             return all.get(0);
         }
         List<String> notes = new ArrayList<>();
-        BigDecimal total = vote(all.stream().map(Extracted::total).toList(), "total", notes);
-        BigDecimal subtotal = vote(all.stream().map(Extracted::subtotal).toList(), "subtotal", notes);
-        BigDecimal tax = vote(all.stream().map(Extracted::tax).toList(), "tax", notes);
-        LocalDate date = vote(all.stream().map(Extracted::documentDate).toList(), "date", notes);
-        LocalDate due = vote(all.stream().map(Extracted::dueDate).toList(), "due date", notes);
+        Map<String, List<String>> candidates = new LinkedHashMap<>();
+        BigDecimal total = vote(all.stream().map(Extracted::total).toList(), "total", notes, candidates);
+        BigDecimal subtotal = vote(all.stream().map(Extracted::subtotal).toList(), "subtotal", notes, candidates);
+        BigDecimal tax = vote(all.stream().map(Extracted::tax).toList(), "tax", notes, candidates);
+        LocalDate date = vote(all.stream().map(Extracted::documentDate).toList(), "date", notes, candidates);
+        LocalDate due = vote(all.stream().map(Extracted::dueDate).toList(), "due date", notes, candidates);
         // When the readings split on the tax, only subtotal + one of the tax readings can be the total. A total
         // that fits none of them (a misread payment line, say) is not proposed; the consistent ones are offered.
         if (tax == null && subtotal != null) {
@@ -192,9 +236,10 @@ public final class DocumentExtractor {
             if (taxes.size() > 1 && !fits) {
                 total = null;
                 notes.add("The total should be " + String.join(" or ", possible) + ". Say which is right.");
+                candidates.put("total", List.copyOf(possible));
             }
         }
-        DocumentKind kind = vote(all.stream().map(x -> x.kind() == DocumentKind.UNKNOWN ? null : x.kind()).toList(), "kind", new ArrayList<>());
+        DocumentKind kind = vote(all.stream().map(x -> x.kind() == DocumentKind.UNKNOWN ? null : x.kind()).toList(), "kind", new ArrayList<>(), new LinkedHashMap<>());
         String vendor = all.stream().map(Extracted::vendor).filter(v -> v != null).findFirst().orElse(null);
         // Explanations of how a value was found, from the readings that agree with the final total.
         Set<String> explanations = new LinkedHashSet<>();
@@ -208,12 +253,40 @@ public final class DocumentExtractor {
                 x.notes().stream().filter(n -> n.startsWith("More than one")).forEach(explanations::add);
             }
         }
+        // A field left null here because every individual reading was itself ambiguous (so vote() never saw more
+        // than one distinct non-null value to compare) still has candidates worth offering; pool them in.
+        for (String key : List.of("total", "subtotal", "tax", "date", "due date")) {
+            boolean fieldIsNull = switch (key) {
+                case "total" -> total == null;
+                case "subtotal" -> subtotal == null;
+                case "tax" -> tax == null;
+                case "date" -> date == null;
+                default -> due == null;
+            };
+            if (fieldIsNull && !candidates.containsKey(key)) {
+                List<String> pooled = new ArrayList<>();
+                for (Extracted x : all) {
+                    List<String> fromReading = x.candidates().get(key);
+                    if (fromReading != null) {
+                        for (String v : fromReading) {
+                            if (!pooled.contains(v)) {
+                                pooled.add(v);
+                            }
+                        }
+                    }
+                }
+                if (!pooled.isEmpty()) {
+                    candidates.put(key, List.copyOf(pooled));
+                }
+            }
+        }
         List<String> merged = new ArrayList<>(explanations);
         merged.addAll(notes);
-        return new Extracted(kind == null ? DocumentKind.UNKNOWN : kind, vendor, total, subtotal, tax, date, due, List.copyOf(merged));
+        return new Extracted(kind == null ? DocumentKind.UNKNOWN : kind, vendor, total, subtotal, tax, date, due,
+                List.copyOf(merged), candidates);
     }
 
-    private static <T> T vote(List<T> values, String what, List<String> notes) {
+    private static <T> T vote(List<T> values, String what, List<String> notes, Map<String, List<String>> candidates) {
         java.util.Map<T, Integer> counts = new java.util.LinkedHashMap<>();
         for (T value : values) {
             if (value != null) {
@@ -235,6 +308,7 @@ public final class DocumentExtractor {
         }
         notes.add("The readings of this photo disagree on the " + what + " (" + String.join(" or ", shown)
                 + "). Say which is right.");
+        candidates.put(what, List.copyOf(shown));
         return null;
     }
 
@@ -247,7 +321,8 @@ public final class DocumentExtractor {
      * found, and the user still confirms it against the receipt.
      */
     private static Fallback fallbackTotal(BigDecimal subtotal, int subtotalLine, List<BigDecimal> taxes,
-                                          List<BigDecimal> amountOnLine, Set<BigDecimal> tenders, List<String> notes) {
+                                          List<BigDecimal> amountOnLine, Set<BigDecimal> tenders, List<String> notes,
+                                          Map<String, List<String>> candidates) {
         if (subtotal != null) {
             Set<BigDecimal> everywhere = new LinkedHashSet<>();
             amountOnLine.stream().filter(a -> a != null).forEach(everywhere::add);
@@ -295,6 +370,7 @@ public final class DocumentExtractor {
             tenders.forEach(v -> sorted.add(v.toPlainString()));
             notes.add("No total line could be read, and more than one payment amount was found (" + String.join(" and ", sorted)
                     + "). Say which is right.");
+            candidates.put("total", List.copyOf(sorted));
         }
         return new Fallback(null, null);
     }
@@ -371,7 +447,7 @@ public final class DocumentExtractor {
         return previous[b.length()];
     }
 
-    private static BigDecimal single(Set<BigDecimal> values, String what, List<String> notes) {
+    private static BigDecimal single(Set<BigDecimal> values, String what, List<String> notes, Map<String, List<String>> candidates) {
         if (values.size() == 1) {
             return values.iterator().next();
         }
@@ -379,16 +455,20 @@ public final class DocumentExtractor {
             Set<String> sorted = new TreeSet<>();
             values.forEach(v -> sorted.add(v.toPlainString()));
             notes.add("More than one " + what + " was found (" + String.join(" and ", sorted) + "). Say which is right.");
+            candidates.put(what, List.copyOf(sorted));
         }
         return null;
     }
 
-    private static LocalDate singleDate(Set<LocalDate> values, String what, List<String> notes) {
+    private static LocalDate singleDate(Set<LocalDate> values, String what, List<String> notes, Map<String, List<String>> candidates) {
         if (values.size() == 1) {
             return values.iterator().next();
         }
         if (values.size() > 1) {
-            notes.add("More than one " + what + " was found. Say which is right.");
+            Set<String> sorted = new TreeSet<>();
+            values.forEach(d -> sorted.add(d.toString()));
+            notes.add("More than one " + what + " was found (" + String.join(" and ", sorted) + "). Say which is right.");
+            candidates.put(what, List.copyOf(sorted));
         }
         return null;
     }

@@ -128,6 +128,26 @@ class DocumentImportServiceTest {
     }
 
     @Test
+    void anAmbiguousTotalComesBackAsPlainCandidatesToPickFrom() {
+        // A date is included so the photo is still worth proposing even though the total itself is ambiguous.
+        ocrText = """
+                CORNER GROCERY
+                10/18/2026 14:32
+                TOTAL             8.31
+                TOTAL             9.31
+                """;
+        DocumentOutcome up = service.upload(household, user, png(1));
+        assertEquals(DocumentOutcome.Status.NEEDS_CONFIRMATION, up.status());
+        assertNull(up.proposal().amount());
+        assertEquals(List.of("8.31", "9.31"), up.candidates().get("amount"));
+        // Picking one of the offered candidates and confirming works exactly like typing it by hand.
+        DocumentFields picked = new DocumentFields(DocumentKind.RECEIPT, "Corner Grocery", new BigDecimal("9.31"),
+                LocalDate.of(2026, 10, 18), null, null);
+        DocumentOutcome out = service.confirm(household, up.importId(), user, picked, null, null);
+        assertEquals(DocumentOutcome.Status.COMMITTED, out.status());
+    }
+
+    @Test
     void confirmingValuesThatFailTheChecksSavesNothing() {
         DocumentOutcome up = service.upload(household, user, png(1));
         DocumentFields wrong = new DocumentFields(DocumentKind.RECEIPT, "Corner Grocery", new BigDecimal("8.41"),
