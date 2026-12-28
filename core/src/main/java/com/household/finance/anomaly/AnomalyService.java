@@ -30,7 +30,7 @@ public class AnomalyService {
     public DetectResult detect(long householdId) {
         List<AnomalyRules.Tx> spending = jdbc.query("""
                 SELECT id, posted_on, vendor, amount, account_id, category_code, source
-                FROM transactions WHERE household_id = ? AND direction = 'EXPENSE'
+                FROM transactions WHERE household_id = ? AND direction = 'EXPENSE' AND matched_to_id IS NULL
                 """, (rs, n) -> new AnomalyRules.Tx(rs.getLong("id"), rs.getDate("posted_on").toLocalDate(),
                 rs.getString("vendor"), rs.getBigDecimal("amount"),
                 rs.getObject("account_id") == null ? null : rs.getLong("account_id"),
