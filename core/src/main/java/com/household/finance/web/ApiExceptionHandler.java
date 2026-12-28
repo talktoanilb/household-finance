@@ -26,6 +26,16 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new Message(e.getMessage()));
     }
 
+    @ExceptionHandler(NotSignedInException.class)
+    public ResponseEntity<Message> notSignedIn(NotSignedInException e) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new Message(e.getMessage()));
+    }
+
+    @ExceptionHandler(TooManyAttemptsException.class)
+    public ResponseEntity<Message> tooManyAttempts(TooManyAttemptsException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(new Message(e.getMessage()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Message> unreadable() {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

@@ -35,6 +35,7 @@
 </head>
 <body>
 <main>
+  <p class="note" style="text-align:right;margin:0;"><a href="#" id="signout">Sign out</a></p>
   <h1>Add a bill or receipt</h1>
   <p class="note">Pick a photo (JPEG or PNG) or a bill PDF, up to 10 MB. A PDF with a text layer is read directly; a scanned PDF is read by OCR instead. It is read on this computer. Nothing is saved until you check the values and press Save.</p>
 
@@ -104,8 +105,15 @@
   var $ = function (id) { return document.getElementById(id); };
   var importId = null;
 
+  $('signout').addEventListener('click', function (e) {
+    e.preventDefault();
+    fetch('/api/auth/logout', { method: 'POST' }).then(function () { window.location.href = '/login.html'; });
+  });
+
+  // Not signed in (or the session ended): go to the sign-in page.
   function api(path, options) {
     return fetch(path, options).then(function (res) {
+      if (res.status === 401) { window.location.href = '/login.html'; }
       return res.json().catch(function () { return null; }).then(function (body) {
         return { ok: res.ok, status: res.status, body: body };
       });

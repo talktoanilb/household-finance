@@ -1,4 +1,8 @@
 household:
+  auth:
+    # true: every API call needs a signed-in session. false (AUTH_REQUIRED=false): act as the first member in the
+    # database with no sign-in, which is only safe on your own computer.
+    required: ${AUTH_REQUIRED:true}
   ai:
     # Model for the opt-in AI photo reading (OpenAiReader). Off unless OPENAI_API_KEY is set in the environment;
     # the key itself is never set here. Check your OpenAI account if this default model is refused.
@@ -33,7 +37,7 @@ management:
 
 server:
   port: ${PORT:8080}
-  # There is no login yet (M3), so the app listens on this computer only. Do not change this on a shared network.
+  # Sign-in exists, but there is no HTTPS yet, so the app listens on this computer only. Do not change this on a shared network.
   address: ${BIND_ADDRESS:127.0.0.1}
   error:
     include-message: never

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Household Finance: sign in</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1f24; --bg:#ffffff; --muted:#5b6570; --line:#cfd6dd; --accent:#0b5fff; --bad:#9b1c1c; --badbg:#fdecec; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8ecf0; --bg:#14181d; --muted:#9aa5b1; --line:#323a44; --accent:#6ea0ff; --bad:#ffabab; --badbg:#3d1717; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 26rem; margin: 0 auto; padding: 1rem 16px 3rem; }
+  h1 { font-size: 1.35rem; margin: .5rem 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+  p.note { color: var(--muted); margin: .25rem 0 1rem; }
+  label { display:block; margin:.75rem 0 .2rem; font-weight:600; }
+  input, button { font: inherit; padding:.55rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); width:100%; }
+  button { width:auto; cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); margin-top:1rem; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { margin:.75rem 0; padding:.6rem .8rem; border-radius:6px; border:1px solid var(--bad); background:var(--badbg); color:var(--bad); }
+  [hidden] { display:none !important; }
+  details { margin-top:1.5rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Household Finance</h1>
+  <div id="message" class="msg" hidden></div>
+
+  <form id="signin">
+    <h2>Sign in</h2>
+    <label for="si-email">Email</label>
+    <input id="si-email" type="email" autocomplete="username" required>
+    <label for="si-password">Password</label>
+    <input id="si-password" type="password" autocomplete="current-password" required>
+    <button type="submit">Sign in</button>
+  </form>
+
+  <form id="register" hidden>
+    <h2>Create the first account</h2>
+    <p class="note">No account exists yet. This one creates the household. Passwords need 10 or more characters.</p>
+    <label for="rg-household">Household name</label>
+    <input id="rg-household" type="text" maxlength="80" value="Home">
+    <label for="rg-name">Your name</label>
+    <input id="rg-name" type="text" maxlength="80" required>
+    <label for="rg-email">Email</label>
+    <input id="rg-email" type="email" autocomplete="username" required>
+    <label for="rg-password">Password</label>
+    <input id="rg-password" type="password" autocomplete="new-password" minlength="10" required>
+    <button type="submit">Create account</button>
+  </form>
+
+  <details>
+    <summary>I already have an account from before sign-in existed</summary>
+    <form id="claim">
+      <p class="note">Set a first password for it. This only works on the computer that runs the app, and only for an account that has no password yet.</p>
+      <label for="cl-email">Email of the existing account</label>
+      <input id="cl-email" type="email" autocomplete="username" required>
+      <label for="cl-password">New password</label>
+      <input id="cl-password" type="password" autocomplete="new-password" minlength="10" required>
+      <button type="submit">Set password and sign in</button>
+    </form>
+  </details>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Server text goes in with textContent, never as HTML.
+  function fail(text) { var box = $('message'); box.textContent = text; box.hidden = false; }
+
+  function post(path, payload) {
+    $('message').hidden = true;
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      .then(function (res) {
+        return res.json().catch(function () { return null; }).then(function (body) {
+          if (res.ok) { window.location.href = '/'; return; }
+          if (res.status === 403) { fail('This is only allowed on the computer that runs the app.'); return; }
+          fail(body && body.message ? body.message : 'Something went wrong. Nothing was changed.');
+        });
+      }).catch(function () { fail('The app is not reachable. Is it running?'); });
+  }
+
+  $('signin').addEventListener('submit', function (e) {
+    e.preventDefault();
+    post('/api/auth/login', { email: $('si-email').value, password: $('si-password').value });
+  });
+  $('register').addEventListener('submit', function (e) {
+    e.preventDefault();
+    post('/api/auth/register', { householdName: $('rg-household').value, displayName: $('rg-name').value,
+      email: $('rg-email').value, password: $('rg-password').value });
+  });
+  $('claim').addEventListener('submit', function (e) {
+    e.preventDefault();
+    post('/api/auth/claim', { email: $('cl-email').value, password: $('cl-password').value });
+  });
+
+  fetch('/api/auth/status').then(function (r) { return r.json(); }).then(function (s) {
+    if (s.signedIn) { window.location.href = '/'; return; }
+    $('register').hidden = !s.registrationOpen;
+  }).catch(function () { fail('The app is not reachable. Is it running?'); });
+})();
+</script>
+</body>
+</html>
