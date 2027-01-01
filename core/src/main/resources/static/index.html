@@ -3,112 +3,85 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Household Finance: add a bill or receipt</title>
+<title>Household Finance</title>
 <style>
   :root { color-scheme: light dark; --fg:#1b1f24; --bg:#ffffff; --muted:#5b6570; --line:#cfd6dd; --accent:#0b5fff; --warn:#8a4b00; --warnbg:#fff4e0; --ok:#0a6b2d; --okbg:#e6f6ec; --bad:#9b1c1c; --badbg:#fdecec; }
   @media (prefers-color-scheme: dark) { :root { --fg:#e8ecf0; --bg:#14181d; --muted:#9aa5b1; --line:#323a44; --accent:#6ea0ff; --warn:#ffd08a; --warnbg:#3a2c10; --ok:#8be0a8; --okbg:#10301c; --bad:#ffabab; --badbg:#3d1717; } }
   * { box-sizing: border-box; }
   body { margin:0; font:16px/1.45 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
-  main { max-width: 40rem; margin: 0 auto; padding: 1rem 16px 3rem; }
+  main { max-width: 46rem; margin: 0 auto; padding: 1rem 16px 3rem; }
   h1 { font-size: 1.35rem; margin: .5rem 0 .25rem; }
-  h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
-  p.note { color: var(--muted); margin: .25rem 0 1rem; }
-  label { display:block; margin:.75rem 0 .2rem; font-weight:600; }
-  input, select, button { font: inherit; padding:.55rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); width:100%; }
-  button { width:auto; cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
+  h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; }
+  p.note { color: var(--muted); margin: .25rem 0 .75rem; }
+  button, select { font: inherit; padding:.4rem .7rem; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+  button { cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); }
   button.secondary { background:transparent; color:var(--fg); border-color:var(--line); }
   button:disabled { opacity:.5; cursor:default; }
-  .row { display:flex; gap:.75rem; flex-wrap:wrap; } .row > div { flex:1 1 9rem; }
-  .actions { display:flex; gap:.75rem; margin-top:1.25rem; flex-wrap:wrap; }
+  .top { display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; align-items:center; }
+  .top a { margin-right:1rem; }
+  .card { border:1px solid var(--line); border-radius:8px; padding:.7rem .85rem; margin:.6rem 0; }
+  .card .head { display:flex; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+  .card .title { font-weight:600; }
+  .card .amount { font-variant-numeric: tabular-nums; font-weight:600; }
+  .card .reason { color:var(--muted); margin:.3rem 0 0; }
+  .card .actions { display:flex; gap:.5rem; margin-top:.6rem; flex-wrap:wrap; align-items:center; }
+  .pair { display:grid; grid-template-columns: 1fr 1fr; gap:.6rem; margin-top:.4rem; }
+  .pair div { border:1px dashed var(--line); border-radius:6px; padding:.4rem .6rem; }
+  .pair small { color:var(--muted); display:block; }
+  .chip { display:inline-block; border-radius:999px; padding:.05rem .55rem; font-size:.8rem; border:1px solid var(--line); margin-left:.4rem; }
+  .chip.HIGH { background:var(--badbg); color:var(--bad); border-color:var(--bad); }
+  .chip.MEDIUM { background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:.4rem .3rem; border-bottom:1px solid var(--line); vertical-align:middle; }
+  td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
   .msg { margin:.75rem 0; padding:.6rem .8rem; border-radius:6px; border:1px solid var(--line); }
-  .msg.warn { background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
   .msg.ok { background:var(--okbg); color:var(--ok); border-color:var(--ok); }
   .msg.bad { background:var(--badbg); color:var(--bad); border-color:var(--bad); }
-  .msg ul { margin:.25rem 0 0; padding-left:1.2rem; }
-  .q { border:1px solid var(--line); border-radius:6px; padding:.7rem .8rem; margin:.6rem 0; }
-  .q .actions { margin-top:.6rem; } .q input { width:8rem; }
-  .candidates { display:flex; gap:.4rem; flex-wrap:wrap; margin:.35rem 0 0; }
-  .candidates:empty { margin:0; }
-  .chip { width:auto; padding:.25rem .6rem; font-size:.85rem; border-radius:999px; background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
+  .empty { color:var(--muted); }
   [hidden] { display:none !important; }
+  @media (max-width: 34rem) { .pair { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <main>
-  <p class="note" style="text-align:right;margin:0;"><a href="#" id="signout">Sign out</a></p>
-  <h1>Add a bill or receipt</h1>
-  <p class="note">Pick a photo (JPEG or PNG) or a bill PDF, up to 10 MB. A PDF with a text layer is read directly; a scanned PDF is read by OCR instead. It is read on this computer. Nothing is saved until you check the values and press Save.</p>
+  <div class="top">
+    <h1>Household Finance</h1>
+    <div><a href="/upload.html">Add a bill or receipt</a><a href="#" id="signout">Sign out</a></div>
+  </div>
+  <div class="top">
+    <p class="note" style="margin:0;">Nothing here changes your spending until you press a button.</p>
+    <button id="refresh" type="button">Run checks</button>
+  </div>
+  <div id="message" class="msg" hidden></div>
 
-  <label for="file">Photo</label>
-  <input id="file" type="file" accept="image/jpeg,image/png,application/pdf">
-  <p class="note" style="margin:.4rem 0 0;">
-    <label style="display:inline;font-weight:normal;"><input id="useAi" type="checkbox" style="width:auto;display:inline;vertical-align:middle;" disabled>
-    Also read with AI, for a value the local reading can't settle (sends this one photo to OpenAI)</label>
-    <span id="aiNote"></span>
-  </p>
-  <div class="actions"><button id="upload">Read photo</button></div>
+  <h2>Needs your attention</h2>
+  <div id="attention"></div>
 
-  <div id="messages" aria-live="polite"></div>
+  <h2>Subscriptions</h2>
+  <div id="subscriptions"></div>
 
-  <form id="review" hidden>
-    <h2>Check these against the paper</h2>
-    <div class="row">
-      <div>
-        <label for="kind">Type</label>
-        <select id="kind">
-          <option value="UNKNOWN">Choose…</option>
-          <option value="RECEIPT">Receipt</option>
-          <option value="BILL">Bill</option>
-        </select>
-      </div>
-      <div>
-        <label for="category">Category</label>
-        <select id="category"><option value="">None</option></select>
-      </div>
-    </div>
-    <label for="vendor">Vendor</label>
-    <input id="vendor" type="text" maxlength="80" autocomplete="off">
-    <div class="row">
-      <div>
-        <label for="amount">Total</label><input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off">
-        <div class="candidates" id="amountCandidates"></div>
-      </div>
-      <div>
-        <label for="date" id="dateLabel">Date</label><input id="date" type="date">
-        <div class="candidates" id="dateCandidates"></div>
-      </div>
-    </div>
-    <div class="row">
-      <div>
-        <label for="subtotal">Subtotal (optional)</label><input id="subtotal" inputmode="decimal" placeholder="0.00" autocomplete="off">
-        <div class="candidates" id="subtotalCandidates"></div>
-      </div>
-      <div>
-        <label for="tax">Tax (optional)</label><input id="tax" inputmode="decimal" placeholder="0.00" autocomplete="off">
-        <div class="candidates" id="taxCandidates"></div>
-      </div>
-    </div>
-    <div class="actions">
-      <button type="submit" id="save">Save</button>
-      <button type="button" id="cancel" class="secondary">Cancel this upload</button>
-    </div>
-  </form>
-
-  <h2>Statement questions</h2>
-  <p class="note">Questions on a bank statement import that needs your answer before anything is saved.</p>
-  <div id="questions"></div>
+  <h2>No category yet</h2>
+  <p class="note">Pick a category and the app learns the vendor, so the next ones are filled in for you.</p>
+  <div id="uncategorized"></div>
 </main>
 
 <script>
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var importId = null;
+  var categories = [];
 
-  $('signout').addEventListener('click', function (e) {
-    e.preventDefault();
-    fetch('/api/auth/logout', { method: 'POST' }).then(function () { window.location.href = '/login.html'; });
-  });
+  var KINDS = {
+    DUPLICATE: 'Possible double charge',
+    OUTLIER: 'Unusually large charge',
+    NEW_VENDOR: 'New vendor',
+    PRICE_CHANGE: 'Price changed',
+    ORPHANED_AUTOPAY: 'Charged after cancelling'
+  };
+  var STATUSES = [
+    ['ACTIVE', 'Active'], ['CANCEL_REQUESTED', 'Cancel requested'], ['CANCELED', 'Cancelled'], ['UNKNOWN', 'Not sure']
+  ];
+  var CADENCES = { WEEKLY: 'week', MONTHLY: 'month', ANNUAL: 'year' };
 
   // Not signed in (or the session ended): go to the sign-in page.
   function api(path, options) {
@@ -121,234 +94,235 @@
       return { ok: false, status: 0, body: { message: 'The app is not reachable. Is it running?' } };
     });
   }
+  function send(method, path, payload) {
+    var options = { method: method };
+    if (payload !== undefined) {
+      options.headers = { 'Content-Type': 'application/json' };
+      options.body = JSON.stringify(payload);
+    }
+    return api(path, options);
+  }
 
   // All server text goes in with textContent, never as HTML.
-  function show(lines, tone) {
-    var box = $('messages');
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined && text !== null) { e.textContent = text; }
+    return e;
+  }
+  function money(v) { return '$' + Number(v).toFixed(2); }
+  function say(text, tone) {
+    var box = $('message');
+    box.textContent = text;
+    box.className = 'msg ' + (tone || 'ok');
+    box.hidden = !text;
+  }
+  function problem(res, fallback) {
+    say(res.body && res.body.message ? res.body.message : fallback, 'bad');
+  }
+  function button(label, handler, secondary) {
+    var b = el('button', secondary ? 'secondary' : '', label);
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      Promise.resolve(handler()).then(function () { b.disabled = false; });
+    });
+    return b;
+  }
+
+  function side(title, t) {
+    var d = el('div');
+    d.appendChild(el('small', '', title));
+    d.appendChild(el('span', '', t.postedOn + '  ' + t.vendor + '  '));
+    d.appendChild(el('strong', '', money(t.amount)));
+    return d;
+  }
+
+  function renderAttention(matches, flags) {
+    var box = $('attention');
     box.textContent = '';
-    if (!lines || !lines.length) { return; }
-    var div = document.createElement('div');
-    div.className = 'msg ' + tone;
-    if (lines.length === 1) {
-      div.textContent = lines[0];
-    } else {
-      var ul = document.createElement('ul');
-      lines.forEach(function (l) { var li = document.createElement('li'); li.textContent = l; ul.appendChild(li); });
-      div.appendChild(ul);
+    if (!matches.length && !flags.length) {
+      box.appendChild(el('p', 'empty', 'Nothing needs your attention. Press "Run checks" after adding new statements or bills.'));
+      return;
     }
-    box.appendChild(div);
+    matches.forEach(function (m) {
+      var card = el('div', 'card');
+      var head = el('div', 'head');
+      head.appendChild(el('span', 'title', 'Same purchase?'));
+      card.appendChild(head);
+      var pair = el('div', 'pair');
+      pair.appendChild(side('Your receipt', m.receipt));
+      pair.appendChild(side('Bank line', m.statement));
+      card.appendChild(pair);
+      card.appendChild(el('p', 'reason', m.reason + ' If you confirm, it is counted once.'));
+      var actions = el('div', 'actions');
+      actions.appendChild(button('Yes, same purchase', function () { return decide('/api/matches/' + m.id + '/confirm', 'Matched.'); }));
+      actions.appendChild(button('No, different', function () { return decide('/api/matches/' + m.id + '/reject', 'Left as two purchases.'); }, true));
+      card.appendChild(actions);
+      box.appendChild(card);
+    });
+    flags.forEach(function (f) {
+      var card = el('div', 'card');
+      var head = el('div', 'head');
+      var title = el('span', 'title', KINDS[f.kind] || f.kind);
+      title.appendChild(el('span', 'chip ' + f.severity, f.severity.toLowerCase()));
+      head.appendChild(title);
+      head.appendChild(el('span', 'amount', money(f.amount)));
+      card.appendChild(head);
+      card.appendChild(el('div', '', f.postedOn + '  ' + f.vendor));
+      card.appendChild(el('p', 'reason', f.reason));
+      var actions = el('div', 'actions');
+      actions.appendChild(button('Dismiss', function () { return decide('/api/anomalies/' + f.id + '/dismiss', 'Dismissed.'); }, true));
+      card.appendChild(actions);
+      box.appendChild(card);
+    });
   }
 
-  function linesOf(body) {
-    if (!body) { return ['Something went wrong. Nothing was saved.']; }
-    if (body.messages) { return body.messages; }
-    if (body.message) { return [body.message]; }
-    return ['Something went wrong. Nothing was saved.'];
+  function decide(path, done) {
+    return send('POST', path).then(function (res) {
+      if (res.ok) { say(done, 'ok'); return loadAttention(); }
+      problem(res, 'That did not work. Nothing was changed.');
+    });
   }
 
-  function updateDateLabel() {
-    var k = $('kind').value;
-    $('dateLabel').textContent = k === 'BILL' ? 'Due date' : k === 'RECEIPT' ? 'Purchase date' : 'Date';
-  }
-
-  function fillForm(p) {
-    $('kind').value = p && p.kind ? p.kind : 'UNKNOWN';
-    $('vendor').value = p && p.vendor ? p.vendor : '';
-    $('amount').value = p && p.amount != null ? Number(p.amount).toFixed(2) : '';
-    $('date').value = p && p.date ? p.date : '';
-    $('subtotal').value = p && p.subtotal != null ? Number(p.subtotal).toFixed(2) : '';
-    $('tax').value = p && p.tax != null ? Number(p.tax).toFixed(2) : '';
-    updateDateLabel();
-  }
-
-  var CANDIDATE_FIELDS = ['amount', 'subtotal', 'tax', 'date'];
-
-  // A value the reader saw but could not settle on its own (two different totals read, say) shown as buttons,
-  // so picking one is a click instead of typing a number back in from the paper.
-  function renderCandidates(candidates) {
-    candidates = candidates || {};
-    CANDIDATE_FIELDS.forEach(function (field) {
-      var box = $(field + 'Candidates');
-      box.textContent = '';
-      var values = candidates[field];
-      if (!values || !values.length) { return; }
-      values.forEach(function (v) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'chip';
-        b.textContent = v;
-        b.addEventListener('click', function () { $(field).value = v; });
-        box.appendChild(b);
+  function renderSubscriptions(data) {
+    var box = $('subscriptions');
+    box.textContent = '';
+    if (!data.subscriptions.length) {
+      box.appendChild(el('p', 'empty', 'None found yet. They appear after 3 monthly charges (2 yearly) from the same vendor. Press "Run checks".'));
+      return;
+    }
+    box.appendChild(el('p', 'note', 'Active subscriptions cost about ' + money(data.activeMonthlyTotal) + ' a month.'));
+    var table = el('table');
+    var head = el('tr');
+    ['Vendor', 'Charge', 'Per month', 'Next', 'Status'].forEach(function (h, i) {
+      head.appendChild(el('th', i === 1 || i === 2 ? 'num' : '', h));
+    });
+    table.appendChild(head);
+    data.subscriptions.forEach(function (s) {
+      var tr = el('tr');
+      tr.appendChild(el('td', '', s.vendor));
+      tr.appendChild(el('td', 'num', money(s.expectedAmount) + ' / ' + (CADENCES[s.cadence] || s.cadence)));
+      tr.appendChild(el('td', 'num', money(s.monthlyCost)));
+      tr.appendChild(el('td', '', s.nextRenewalOn || ''));
+      var td = el('td');
+      var select = el('select');
+      STATUSES.forEach(function (o) {
+        var opt = el('option', '', o[1]);
+        opt.value = o[0];
+        if (o[0] === s.status) { opt.selected = true; }
+        select.appendChild(opt);
       });
+      select.addEventListener('change', function () {
+        send('POST', '/api/subscriptions/' + s.id + '/status', { status: select.value }).then(function (res) {
+          if (res.ok) { say('Saved. If it is charged again after today, you will be told.', 'ok'); loadSubscriptions(); }
+          else { problem(res, 'That did not work. Nothing was changed.'); loadSubscriptions(); }
+        });
+      });
+      td.appendChild(select);
+      tr.appendChild(td);
+      table.appendChild(tr);
+    });
+    box.appendChild(table);
+  }
+
+  function renderUncategorized(rows) {
+    var box = $('uncategorized');
+    box.textContent = '';
+    if (!rows.length) {
+      box.appendChild(el('p', 'empty', 'Everything has a category.'));
+      return;
+    }
+    rows.forEach(function (t) {
+      var card = el('div', 'card');
+      var head = el('div', 'head');
+      head.appendChild(el('span', 'title', t.vendor));
+      head.appendChild(el('span', 'amount', money(t.amount)));
+      card.appendChild(head);
+      card.appendChild(el('div', 'reason', t.postedOn));
+      var actions = el('div', 'actions');
+      var select = el('select');
+      var blank = el('option', '', 'Choose a category');
+      blank.value = '';
+      select.appendChild(blank);
+      categories.forEach(function (c) {
+        var opt = el('option', '', c.label);
+        opt.value = c.code;
+        if (c.code === t.suggestedCategory) { opt.selected = true; }
+        select.appendChild(opt);
+      });
+      actions.appendChild(select);
+      actions.appendChild(button('Save', function () {
+        if (!select.value) { say('Choose a category first.', 'bad'); return Promise.resolve(); }
+        return send('PUT', '/api/transactions/' + t.id + '/category', { categoryCode: select.value }).then(function (res) {
+          if (!res.ok) { problem(res, 'That did not work. Nothing was changed.'); return; }
+          var b = res.body || {};
+          var learned = b.learnedKeyword ? ' Learned "' + b.learnedKeyword + '"' + (b.alsoCategorized ? ', so ' + b.alsoCategorized + ' more were filled in.' : '.') : '';
+          say('Saved.' + learned, 'ok');
+          return loadUncategorized();
+        });
+      }));
+      card.appendChild(actions);
+      box.appendChild(card);
     });
   }
 
-  function resetUpload() {
-    importId = null;
-    $('review').hidden = true;
-    $('file').value = '';
-    renderCandidates(null);
+  function loadAttention() {
+    return Promise.all([api('/api/matches'), api('/api/anomalies')]).then(function (r) {
+      if (!r[0].ok || !r[1].ok) { problem(!r[0].ok ? r[0] : r[1], 'Could not load what needs attention.'); return; }
+      renderAttention(r[0].body, r[1].body);
+    });
+  }
+  function loadSubscriptions() {
+    return api('/api/subscriptions').then(function (r) {
+      if (!r.ok) { problem(r, 'Could not load subscriptions.'); return; }
+      renderSubscriptions(r.body);
+    });
+  }
+  function loadUncategorized() {
+    return api('/api/transactions/uncategorized').then(function (r) {
+      if (!r.ok) { problem(r, 'Could not load uncategorized spending.'); return; }
+      renderUncategorized(r.body);
+    });
+  }
+  function loadAll() {
+    return Promise.all([loadAttention(), loadSubscriptions(), loadUncategorized()]);
   }
 
-  function money(id, name) {
-    var v = $(id).value.trim();
-    if (v === '') { return { value: null }; }
-    if (!/^\d+(\.\d{1,2})?$/.test(v)) { return { error: name + ' must be a number with at most 2 decimals, like 8.31.' }; }
-    return { value: v };
-  }
-
-  $('kind').addEventListener('change', updateDateLabel);
-
-  function isPdf(file) {
-    return file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-  }
-
-  // A PDF bill has no picture to send, so the AI checkbox is pointless for it; reflect that as soon as a file is picked.
-  $('file').addEventListener('change', function () {
-    var f = $('file').files[0];
-    var box = $('useAi');
-    if (f && isPdf(f)) {
-      box.checked = false;
-      box.disabled = true;
-    } else {
-      loadAiStatus();
-    }
-  });
-
-  $('upload').addEventListener('click', function () {
-    var f = $('file').files[0];
-    if (!f) { show(['Choose a photo or a PDF bill first.'], 'warn'); return; }
-    var pdf = isPdf(f);
-    var btn = $('upload');
-    btn.disabled = true;
-    show([pdf ? 'Reading the PDF…' : 'Reading the photo…'], 'ok');
-    var data = new FormData();
-    data.append('file', f);
-    var endpoint = '/api/documents';
-    if (pdf) {
-      endpoint = '/api/documents/pdf-bill';
-    } else {
-      data.append('useAi', $('useAi').checked ? 'true' : 'false');
-    }
-    api(endpoint, { method: 'POST', body: data }).then(function (r) {
-      btn.disabled = false;
-      var b = r.body;
-      if (r.ok && b && b.status === 'NEEDS_CONFIRMATION') {
-        importId = b.importId;
-        fillForm(b.proposal);
-        renderCandidates(b.candidates);
-        $('review').hidden = false;
-        show(b.messages && b.messages.length ? b.messages : ['Read. Check each value against the paper, then save.'],
-             b.messages && b.messages.length ? 'warn' : 'ok');
-      } else {
-        resetUpload();
-        show(linesOf(b), 'bad');
+  $('refresh').addEventListener('click', function () {
+    var b = $('refresh');
+    b.disabled = true;
+    say('');
+    var steps = [
+      ['POST', '/api/categories/apply'], ['POST', '/api/matches/propose'],
+      ['POST', '/api/anomalies/detect'], ['POST', '/api/subscriptions/detect']
+    ];
+    var results = [];
+    steps.reduce(function (chain, s) {
+      return chain.then(function () { return send(s[0], s[1]).then(function (r) { results.push(r); }); });
+    }, Promise.resolve()).then(function () {
+      var failed = results.filter(function (r) { return !r.ok; })[0];
+      if (failed) { problem(failed, 'One of the checks failed. Nothing was changed by it.'); }
+      else {
+        var c = results[0].body, m = results[1].body, a = results[2].body, s = results[3].body;
+        say('Checked. Categorized ' + c.categorized + ', proposed ' + m.proposed + ' matches, flagged '
+          + (a.duplicates + a.outliers + a.newVendors + s.priceChanges + s.chargesAfterCancel) + ' new things, found '
+          + s.added + ' new subscriptions.', 'ok');
       }
+      b.disabled = false;
+      return loadAll();
     });
   });
 
-  $('review').addEventListener('submit', function (e) {
+  $('signout').addEventListener('click', function (e) {
     e.preventDefault();
-    if (importId == null) { return; }
-    var amount = money('amount', 'The total'), subtotal = money('subtotal', 'The subtotal'), tax = money('tax', 'The tax');
-    var err = amount.error || subtotal.error || tax.error;
-    if (err) { show([err], 'warn'); return; }
-    var body = {
-      kind: $('kind').value, vendor: $('vendor').value.trim(), amount: amount.value,
-      date: $('date').value || null, subtotal: subtotal.value, tax: tax.value,
-      categoryCode: $('category').value || null, accountId: null
-    };
-    var btn = $('save');
-    btn.disabled = true;
-    api('/api/documents/' + importId + '/confirm', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    }).then(function (r) {
-      btn.disabled = false;
-      var b = r.body;
-      if (r.ok && b && b.status === 'COMMITTED') {
-        resetUpload();
-        show(linesOf(b), 'ok');
-      } else if (r.ok && b && b.status === 'NEEDS_CONFIRMATION') {
-        show(linesOf(b), 'warn');   // a check failed: nothing saved, fix the values and press Save again
-      } else {
-        show(linesOf(b), 'bad');
-      }
-    });
+    fetch('/api/auth/logout', { method: 'POST' }).then(function () { window.location.href = '/login.html'; });
   });
 
-  $('cancel').addEventListener('click', function () {
-    if (importId == null) { return; }
-    api('/api/documents/' + importId + '/cancel', { method: 'POST' }).then(function (r) {
-      resetUpload();
-      show(linesOf(r.body), r.ok ? 'ok' : 'bad');
-    });
+  api('/api/categories').then(function (r) {
+    categories = r.ok ? r.body : [];
+    return loadAll();
   });
-
-  function loadCategories() {
-    api('/api/categories').then(function (r) {
-      if (!r.ok || !Array.isArray(r.body)) { return; }
-      r.body.forEach(function (c) {
-        var o = document.createElement('option');
-        o.value = c.code; o.textContent = c.label;
-        $('category').appendChild(o);
-      });
-    });
-  }
-
-  function answer(q, type, amount) {
-    var body = { type: type, correctedAmount: amount || null };
-    api('/api/questions/' + q.id + '/answer', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    }).then(function (r) {
-      show(linesOf(r.body), r.ok ? 'ok' : 'bad');
-      loadQuestions();
-    });
-  }
-
-  function loadQuestions() {
-    api('/api/questions').then(function (r) {
-      var box = $('questions');
-      box.textContent = '';
-      if (!r.ok || !Array.isArray(r.body)) { box.textContent = 'Could not load the questions.'; return; }
-      if (!r.body.length) { box.textContent = 'None waiting.'; return; }
-      r.body.forEach(function (q) {
-        var d = document.createElement('div'); d.className = 'q';
-        var t = document.createElement('div'); t.textContent = q.message; d.appendChild(t);
-        var a = document.createElement('div'); a.className = 'actions';
-        var yes = document.createElement('button'); yes.textContent = 'It is right'; yes.onclick = function () { answer(q, 'CONFIRM'); };
-        var no = document.createElement('button'); no.textContent = 'Leave this line out'; no.className = 'secondary';
-        no.onclick = function () { answer(q, 'EXCLUDE'); };
-        a.appendChild(yes); a.appendChild(no);
-        if (q.lineNo > 0) {
-          var amt = document.createElement('input'); amt.placeholder = 'Right amount'; amt.inputMode = 'decimal';
-          var fix = document.createElement('button'); fix.textContent = 'Fix amount'; fix.className = 'secondary';
-          fix.onclick = function () {
-            var v = amt.value.trim();
-            if (!/^\d+(\.\d{1,2})?$/.test(v)) { show(['Type the right amount, like 8.31.'], 'warn'); return; }
-            answer(q, 'CORRECT_AMOUNT', v);
-          };
-          a.appendChild(amt); a.appendChild(fix);
-        }
-        d.appendChild(a); box.appendChild(d);
-      });
-    });
-  }
-
-  function loadAiStatus() {
-    api('/api/ai-status').then(function (r) {
-      var box = $('useAi'), note = $('aiNote');
-      if (r.ok && r.body && r.body.available) {
-        box.disabled = false;
-      } else {
-        box.disabled = true;
-        note.textContent = ' (not set up for this app)';
-      }
-    });
-  }
-
-  loadCategories();
-  loadQuestions();
-  loadAiStatus();
 })();
 </script>
 </body>
