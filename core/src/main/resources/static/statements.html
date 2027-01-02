@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Household Finance: import a statement</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1f24; --bg:#ffffff; --muted:#5b6570; --line:#cfd6dd; --accent:#0b5fff; --warn:#8a4b00; --warnbg:#fff4e0; --ok:#0a6b2d; --okbg:#e6f6ec; --bad:#9b1c1c; --badbg:#fdecec; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e8ecf0; --bg:#14181d; --muted:#9aa5b1; --line:#323a44; --accent:#6ea0ff; --warn:#ffd08a; --warnbg:#3a2c10; --ok:#8be0a8; --okbg:#10301c; --bad:#ffabab; --badbg:#3d1717; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui, sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 40rem; margin: 0 auto; padding: 1rem 16px 3rem; }
+  h1 { font-size: 1.35rem; margin: .5rem 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 1.75rem 0 .5rem; }
+  p.note { color: var(--muted); margin: .25rem 0 .75rem; }
+  label { display:block; margin:.75rem 0 .2rem; font-weight:600; }
+  input, select, button { font: inherit; padding:.5rem .6rem; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); width:100%; }
+  button { width:auto; cursor:pointer; background:var(--accent); color:#fff; border-color:var(--accent); margin-top:.9rem; }
+  button.secondary { background:transparent; color:var(--fg); border-color:var(--line); margin-left:.5rem; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { margin:.75rem 0; padding:.6rem .8rem; border-radius:6px; border:1px solid var(--line); }
+  .msg.warn { background:var(--warnbg); color:var(--warn); border-color:var(--warn); }
+  .msg.ok { background:var(--okbg); color:var(--ok); border-color:var(--ok); }
+  .msg.bad { background:var(--badbg); color:var(--bad); border-color:var(--bad); }
+  .msg ul { margin:.25rem 0 0; padding-left:1.2rem; }
+  pre { background:transparent; border:1px solid var(--line); border-radius:6px; padding:.5rem .7rem; overflow:auto; font-size:.85rem; }
+  details { margin-top:1rem; }
+  .row { display:flex; gap:.75rem; flex-wrap:wrap; } .row > div { flex:1 1 9rem; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p class="note" style="display:flex;justify-content:space-between;margin:0;"><a href="/">&larr; Home</a><a href="#" id="signout">Sign out</a></p>
+  <h1>Import a bank or card statement</h1>
+  <p class="note">The file is read on this computer. Every line is checked, and anything unclear is asked of you on the <a href="/upload.html">upload page</a> before it is saved.</p>
+  <div id="messages"></div>
+
+  <form id="upload">
+    <label for="account">Account</label>
+    <select id="account" required></select>
+    <details id="newaccount">
+      <summary>Add an account</summary>
+      <p class="note">The last 4 digits must be the real ones: a statement for a different account is refused.</p>
+      <div class="row">
+        <div><label for="na-institution">Bank or card company</label><input id="na-institution" maxlength="60"></div>
+        <div><label for="na-name">A name you will recognise</label><input id="na-name" maxlength="60"></div>
+      </div>
+      <div class="row">
+        <div><label for="na-type">Type</label>
+          <select id="na-type"><option value="CHECKING">Checking</option><option value="SAVINGS">Savings</option><option value="CREDIT_CARD">Credit card</option></select></div>
+        <div><label for="na-last4">Last 4 digits</label><input id="na-last4" maxlength="4" inputmode="numeric" pattern="[0-9]{4}"></div>
+      </div>
+      <button type="button" id="na-save">Add account</button>
+    </details>
+
+    <label for="format">Kind of statement</label>
+    <select id="format">
+      <option value="CHASE_CHECKING_PDF">Chase checking (PDF)</option>
+      <option value="CHASE_CARD_PDF">Chase credit card (PDF)</option>
+      <option value="DISCOVER_PDF">Discover card (PDF)</option>
+      <option value="CITI_COSTCO_PDF">Citi Costco Visa (PDF)</option>
+      <option value="CSV">CSV from any bank</option>
+    </select>
+    <label for="file">File</label>
+    <input id="file" type="file" accept=".pdf,.csv,application/pdf,text/csv" required>
+    <button type="submit" id="go">Read the statement</button>
+  </form>
+
+  <section id="proposal" hidden>
+    <h2>Check how to read this CSV</h2>
+    <p class="note">This is the first file of this shape for the account. Nothing is saved until you confirm.</p>
+    <ul id="questions"></ul>
+    <p><strong>Columns found:</strong> <span id="columns"></span></p>
+    <p><strong>First rows as they would be imported:</strong></p>
+    <pre id="preview"></pre>
+    <button type="button" id="confirm">Yes, read it this way and import</button>
+    <button type="button" class="secondary" id="discard">Cancel</button>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var pending = null; // { accountId, file, layout } while a CSV layout waits for confirmation
+
+  function api(path, options) {
+    return fetch(path, options).then(function (res) {
+      if (res.status === 401) { window.location.href = '/login.html'; }
+      return res.json().catch(function () { return null; }).then(function (body) {
+        return { ok: res.ok, status: res.status, body: body };
+      });
+    }).catch(function () {
+      return { ok: false, status: 0, body: { message: 'The app is not reachable. Is it running?' } };
+    });
+  }
+  // All server text goes in with textContent, never as HTML.
+  function show(lines, tone) {
+    var box = $('messages');
+    box.textContent = '';
+    if (!lines || !lines.length) { return; }
+    var div = document.createElement('div');
+    div.className = 'msg ' + tone;
+    if (lines.length === 1) { div.textContent = lines[0]; }
+    else {
+      var ul = document.createElement('ul');
+      lines.forEach(function (l) { var li = document.createElement('li'); li.textContent = l; ul.appendChild(li); });
+      div.appendChild(ul);
+    }
+    box.appendChild(div);
+  }
+  function list(id, items) {
+    var target = $(id);
+    target.textContent = '';
+    items.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; target.appendChild(li); });
+  }
+
+  function loadAccounts(selectId) {
+    return api('/api/accounts').then(function (r) {
+      var select = $('account');
+      select.textContent = '';
+      if (!r.ok) { show(['Could not load your accounts.'], 'bad'); return; }
+      if (!r.body.length) {
+        var none = document.createElement('option');
+        none.value = '';
+        none.textContent = 'No account yet. Add one below.';
+        select.appendChild(none);
+        $('newaccount').open = true;
+        return;
+      }
+      r.body.forEach(function (a) {
+        var opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.displayName + ' (' + a.institution + ' ...' + a.last4 + ')';
+        if (String(a.id) === String(selectId)) { opt.selected = true; }
+        select.appendChild(opt);
+      });
+    });
+  }
+
+  function describe(outcome) {
+    var lines = (outcome.messages || []).slice();
+    if (outcome.status === 'COMMITTED') {
+      lines.unshift('Saved ' + outcome.imported + ' lines' + (outcome.skippedDuplicates ? ' (' + outcome.skippedDuplicates + ' were already saved).' : '.'));
+      return { lines: lines, tone: 'ok' };
+    }
+    if (outcome.status === 'NEEDS_ANSWERS') {
+      lines.unshift('Read ' + outcome.imported + ' lines. Some need your answer before anything is saved: open the upload page and answer the questions at the bottom.');
+      return { lines: lines, tone: 'warn' };
+    }
+    if (outcome.status === 'ALREADY_IMPORTED') { return { lines: lines, tone: 'warn' }; }
+    return { lines: lines, tone: 'bad' };
+  }
+
+  function send(accountId, file, format, layout) {
+    var form = new FormData();
+    form.append('accountId', accountId);
+    form.append('format', format);
+    form.append('file', file);
+    if (layout) { form.append('layout', JSON.stringify(layout)); }
+    return api('/api/statements', { method: 'POST', body: form });
+  }
+
+  function handle(res, accountId, file) {
+    $('proposal').hidden = true;
+    pending = null;
+    if (!res.body) { show(['That did not work. Nothing was saved.'], 'bad'); return; }
+    if (res.body.message) { show([res.body.message], 'bad'); return; }
+    if (res.body.proposal) {
+      var p = res.body.proposal;
+      list('questions', p.questions || []);
+      $('columns').textContent = (p.columnNames || []).join(', ');
+      $('preview').textContent = (p.preview || []).join('\n');
+      if (!p.complete) {
+        show(['I could not work out the columns of this file by myself, so nothing was saved.'].concat(p.questions || []), 'bad');
+        return;
+      }
+      show([], 'ok');
+      pending = { accountId: accountId, file: file, layout: p.layout };
+      $('proposal').hidden = false;
+      return;
+    }
+    var d = describe(res.body.outcome);
+    show(d.lines, d.tone);
+  }
+
+  $('upload').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var accountId = $('account').value;
+    var file = $('file').files[0];
+    if (!accountId) { show(['Add an account first.'], 'bad'); return; }
+    if (!file) { show(['Choose a file first.'], 'bad'); return; }
+    $('go').disabled = true;
+    send(accountId, file, $('format').value, null).then(function (res) {
+      $('go').disabled = false;
+      handle(res, accountId, file);
+    });
+  });
+
+  $('confirm').addEventListener('click', function () {
+    if (!pending) { return; }
+    var p = pending;
+    $('confirm').disabled = true;
+    send(p.accountId, p.file, 'CSV', p.layout).then(function (res) {
+      $('confirm').disabled = false;
+      handle(res, p.accountId, p.file);
+    });
+  });
+  $('discard').addEventListener('click', function () {
+    pending = null;
+    $('proposal').hidden = true;
+    show(['Cancelled. Nothing was saved.'], 'ok');
+  });
+
+  $('na-save').addEventListener('click', function () {
+    api('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      institution: $('na-institution').value, displayName: $('na-name').value,
+      accountType: $('na-type').value, last4: $('na-last4').value }) }).then(function (r) {
+      if (!r.ok) { show([r.body && r.body.message ? r.body.message : 'That did not work. Nothing was saved.'], 'bad'); return; }
+      show(['Account added.'], 'ok');
+      $('newaccount').open = false;
+      ['na-institution', 'na-name', 'na-last4'].forEach(function (id) { $(id).value = ''; });
+      loadAccounts(r.body.id);
+    });
+  });
+
+  $('signout').addEventListener('click', function (e) {
+    e.preventDefault();
+    fetch('/api/auth/logout', { method: 'POST' }).then(function () { window.location.href = '/login.html'; });
+  });
+
+  loadAccounts();
+})();
+</script>
+</body>
+</html>

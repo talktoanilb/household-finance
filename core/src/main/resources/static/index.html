@@ -46,7 +46,7 @@
 <main>
   <div class="top">
     <h1>Household Finance</h1>
-    <div><a href="/upload.html">Add a bill or receipt</a><a href="#" id="signout">Sign out</a></div>
+    <div><a href="/statements.html">Import a statement</a><a href="/upload.html">Add a bill or receipt</a><a href="#" id="signout">Sign out</a></div>
   </div>
   <div class="top">
     <p class="note" style="margin:0;">Nothing here changes your spending until you press a button.</p>
@@ -138,10 +138,21 @@
     return d;
   }
 
-  function renderAttention(matches, flags) {
+  function renderAttention(matches, flags, questions) {
     var box = $('attention');
     box.textContent = '';
-    if (!matches.length && !flags.length) {
+    if (questions.length) {
+      var q = el('div', 'card');
+      q.appendChild(el('span', 'title', questions.length + (questions.length === 1 ? ' statement question is' : ' statement questions are') + ' waiting'));
+      q.appendChild(el('p', 'reason', 'An import is on hold until you answer. Nothing from it is saved yet.'));
+      var qa = el('div', 'actions');
+      var link = el('a', '', 'Answer on the upload page');
+      link.href = '/upload.html';
+      qa.appendChild(link);
+      q.appendChild(qa);
+      box.appendChild(q);
+    }
+    if (!matches.length && !flags.length && !questions.length) {
       box.appendChild(el('p', 'empty', 'Nothing needs your attention. Press "Run checks" after adding new statements or bills.'));
       return;
     }
@@ -268,9 +279,10 @@
   }
 
   function loadAttention() {
-    return Promise.all([api('/api/matches'), api('/api/anomalies')]).then(function (r) {
-      if (!r[0].ok || !r[1].ok) { problem(!r[0].ok ? r[0] : r[1], 'Could not load what needs attention.'); return; }
-      renderAttention(r[0].body, r[1].body);
+    return Promise.all([api('/api/matches'), api('/api/anomalies'), api('/api/questions')]).then(function (r) {
+      var bad = r.filter(function (x) { return !x.ok; })[0];
+      if (bad) { problem(bad, 'Could not load what needs attention.'); return; }
+      renderAttention(r[0].body, r[1].body, r[2].body);
     });
   }
   function loadSubscriptions() {
