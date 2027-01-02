@@ -25,6 +25,9 @@
   .msg ul { margin:.25rem 0 0; padding-left:1.2rem; }
   pre { background:transparent; border:1px solid var(--line); border-radius:6px; padding:.5rem .7rem; overflow:auto; font-size:.85rem; }
   details { margin-top:1rem; }
+  .acct { border:1px solid var(--line); border-radius:8px; padding:.6rem .8rem; margin:.5rem 0; }
+  .acct .line { display:flex; justify-content:space-between; gap:.75rem; flex-wrap:wrap; align-items:center; }
+  .acct button { margin-top:0; padding:.3rem .6rem; }
   .row { display:flex; gap:.75rem; flex-wrap:wrap; } .row > div { flex:1 1 9rem; }
   [hidden] { display:none !important; }
 </style>
@@ -66,6 +69,10 @@
     <input id="file" type="file" accept=".pdf,.csv,application/pdf,text/csv" required>
     <button type="submit" id="go">Read the statement</button>
   </form>
+
+  <h2>Your accounts</h2>
+  <p class="note">Fix a mistake in an account here. Saved transactions stay with it. A statement is checked against the last 4 digits, so change them only to correct an error.</p>
+  <div id="accounts"></div>
 
   <section id="proposal" hidden>
     <h2>Check how to read this CSV</h2>
@@ -116,11 +123,99 @@
     items.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; target.appendChild(li); });
   }
 
+  var TYPE_LABELS = { CHECKING: 'Checking', SAVINGS: 'Savings', CREDIT_CARD: 'Credit card' };
+
+  function field(labelText, input) {
+    var wrap = document.createElement('div');
+    var label = document.createElement('label');
+    label.textContent = labelText;
+    wrap.appendChild(label);
+    wrap.appendChild(input);
+    return wrap;
+  }
+  function textInput(value, max) {
+    var i = document.createElement('input');
+    i.value = value;
+    i.maxLength = max;
+    return i;
+  }
+
+  function renderAccounts(accounts) {
+    var box = $('accounts');
+    box.textContent = '';
+    if (!accounts.length) {
+      var none = document.createElement('p');
+      none.className = 'note';
+      none.textContent = 'No accounts yet.';
+      box.appendChild(none);
+      return;
+    }
+    accounts.forEach(function (a) {
+      var card = document.createElement('div');
+      card.className = 'acct';
+      var line = document.createElement('div');
+      line.className = 'line';
+      var label = document.createElement('span');
+      label.textContent = a.displayName + ' (' + a.institution + ', ' + (TYPE_LABELS[a.accountType] || a.accountType)
+        + ', ...' + a.last4 + ')' + (a.status === 'ACTIVE' ? '' : ' [' + a.status.toLowerCase() + ']');
+      line.appendChild(label);
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'secondary';
+      edit.textContent = 'Edit';
+      line.appendChild(edit);
+      card.appendChild(line);
+
+      var form = document.createElement('div');
+      form.hidden = true;
+      var inst = textInput(a.institution, 60), name = textInput(a.displayName, 60), last4 = textInput(a.last4, 4);
+      var type = document.createElement('select');
+      Object.keys(TYPE_LABELS).forEach(function (k) {
+        var o = document.createElement('option');
+        o.value = k;
+        o.textContent = TYPE_LABELS[k];
+        if (k === a.accountType) { o.selected = true; }
+        type.appendChild(o);
+      });
+      var row1 = document.createElement('div'); row1.className = 'row';
+      row1.appendChild(field('Bank or card company', inst)); row1.appendChild(field('Name', name));
+      var row2 = document.createElement('div'); row2.className = 'row';
+      row2.appendChild(field('Type', type)); row2.appendChild(field('Last 4 digits', last4));
+      form.appendChild(row1); form.appendChild(row2);
+      var save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = 'Save changes';
+      save.style.marginTop = '.9rem';
+      var cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'secondary';
+      cancel.textContent = 'Cancel';
+      cancel.style.marginTop = '.9rem';
+      form.appendChild(save); form.appendChild(cancel);
+      card.appendChild(form);
+
+      edit.addEventListener('click', function () { form.hidden = !form.hidden; });
+      cancel.addEventListener('click', function () { form.hidden = true; });
+      save.addEventListener('click', function () {
+        save.disabled = true;
+        api('/api/accounts/' + a.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          institution: inst.value, displayName: name.value, accountType: type.value, last4: last4.value }) }).then(function (r) {
+          save.disabled = false;
+          if (!r.ok) { show([r.body && r.body.message ? r.body.message : 'That did not work. Nothing was changed.'], 'bad'); return; }
+          show(['Account updated.'], 'ok');
+          loadAccounts(a.id);
+        });
+      });
+      box.appendChild(card);
+    });
+  }
+
   function loadAccounts(selectId) {
     return api('/api/accounts').then(function (r) {
       var select = $('account');
       select.textContent = '';
       if (!r.ok) { show(['Could not load your accounts.'], 'bad'); return; }
+      renderAccounts(r.body);
       if (!r.body.length) {
         var none = document.createElement('option');
         none.value = '';

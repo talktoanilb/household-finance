@@ -41,7 +41,9 @@ public class AccountService {
         }
     }
 
-    public Account create(long householdId, String institution, String accountType, String displayName, String last4) {
+    private record Clean(String institution, String accountType, String displayName, String last4) {}
+
+    private static Clean clean(String institution, String accountType, String displayName, String last4) {
         String inst = institution == null ? "" : institution.trim();
         String name = displayName == null ? "" : displayName.trim();
         String digits = last4 == null ? "" : last4.trim();
@@ -57,14 +59,40 @@ public class AccountService {
         if (!digits.matches("[0-9]{4}")) {
             throw new IllegalArgumentException("Enter the last 4 digits of the account number, digits only.");
         }
+        return new Clean(inst, accountType, name, digits);
+    }
+
+    public Account create(long householdId, String institution, String accountType, String displayName, String last4) {
+        Clean c = clean(institution, accountType, displayName, last4);
         try {
             long id = jdbc.queryForObject("""
                     INSERT INTO financial_accounts (household_id, institution, account_type, display_name, last4)
                     VALUES (?, ?, ?, ?, ?) RETURNING id
-                    """, Long.class, householdId, inst, accountType, name, digits);
-            return new Account(id, inst, accountType, name, digits, "ACTIVE");
+                    """, Long.class, householdId, c.institution(), c.accountType(), c.displayName(), c.last4());
+            return new Account(id, c.institution(), c.accountType(), c.displayName(), c.last4(), "ACTIVE");
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("An account with that bank and those last 4 digits already exists.");
         }
+    }
+
+    /**
+     * Corrects an account's details. Transactions already saved stay with the account. The last 4 digits are what a
+     * statement is checked against, so change them only to fix a mistake.
+     */
+    public Account update(long householdId, long id, String institution, String accountType, String displayName, String last4) {
+        Clean c = clean(institution, accountType, displayName, last4);
+        int changed;
+        try {
+            changed = jdbc.update("""
+                    UPDATE financial_accounts SET institution = ?, account_type = ?, display_name = ?, last4 = ?
+                    WHERE id = ? AND household_id = ?
+                    """, c.institution(), c.accountType(), c.displayName(), c.last4(), id, householdId);
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("Another account with that bank and those last 4 digits already exists.");
+        }
+        if (changed == 0) {
+            throw new IllegalArgumentException("That account was not found.");
+        }
+        return list(householdId).stream().filter(a -> a.id() == id).findFirst().orElseThrow();
     }
 }

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -81,6 +82,21 @@ class StatementApiTest {
                 .content("{\"institution\":\"Test Bank\",\"accountType\":\"SAVINGS\",\"displayName\":\"Rainy day\",\"last4\":\"4321\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.last4").value("4321"));
         mvc.perform(get("/api/accounts")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void anAccountCanBeCorrectedThroughTheApi() throws Exception {
+        mvc.perform(put("/api/accounts/" + account).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"institution\":\"Some Bank\",\"accountType\":\"CHECKING\",\"displayName\":\"Fixed\",\"last4\":\"1111\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.last4").value("1111")).andExpect(jsonPath("$.displayName").value("Fixed"));
+        mvc.perform(get("/api/accounts")).andExpect(jsonPath("$[0].last4").value("1111"));
+    }
+
+    @Test
+    void aMissingAccountCannotBeCorrected() throws Exception {
+        mvc.perform(put("/api/accounts/-1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"institution\":\"Some Bank\",\"accountType\":\"CHECKING\",\"displayName\":\"x\",\"last4\":\"1111\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").exists());
     }
 
     @Test

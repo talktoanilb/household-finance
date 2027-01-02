@@ -73,4 +73,35 @@ class AccountServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.requireInHousehold(otherHousehold, mine.id()));
         assertThrows(IllegalArgumentException.class, () -> service.requireInHousehold(household, -1));
     }
+
+    @Test
+    void anAccountCanBeCorrected() {
+        var a = service.create(household, "Test Bank", "CHECKING", "Everyday", "1234");
+        var fixed = service.update(household, a.id(), "Test Bank", "SAVINGS", "Rainy day", "4321");
+        assertEquals("4321", fixed.last4());
+        assertEquals("SAVINGS", fixed.accountType());
+        assertEquals("Rainy day", service.list(household).get(0).displayName());
+        assertEquals(1, service.list(household).size());
+    }
+
+    @Test
+    void anotherHouseholdCannotCorrectIt() {
+        var a = service.create(household, "Test Bank", "CHECKING", "Everyday", "1234");
+        assertThrows(IllegalArgumentException.class,
+                () -> service.update(otherHousehold, a.id(), "Test Bank", "CHECKING", "Hijacked", "1234"));
+    }
+
+    @Test
+    void aCorrectionIsCheckedLikeANewAccount() {
+        var a = service.create(household, "Test Bank", "CHECKING", "Everyday", "1234");
+        assertThrows(IllegalArgumentException.class, () -> service.update(household, a.id(), "Test Bank", "CHECKING", "Everyday", "12"));
+        assertThrows(IllegalArgumentException.class, () -> service.update(household, -1, "Test Bank", "CHECKING", "Everyday", "1234"));
+    }
+
+    @Test
+    void aCorrectionCannotCollideWithAnotherAccount() {
+        service.create(household, "Test Bank", "CHECKING", "Everyday", "1234");
+        var b = service.create(household, "Test Bank", "SAVINGS", "Other", "5678");
+        assertThrows(IllegalArgumentException.class, () -> service.update(household, b.id(), "Test Bank", "SAVINGS", "Other", "1234"));
+    }
 }
