@@ -38,6 +38,16 @@
   .msg.ok { background:var(--okbg); color:var(--ok); border-color:var(--ok); }
   .msg.bad { background:var(--badbg); color:var(--bad); border-color:var(--bad); }
   .empty { color:var(--muted); }
+  .month { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; }
+  .month strong { font-size:1.05rem; min-width:6rem; text-align:center; }
+  .totals { display:flex; gap:1.5rem; flex-wrap:wrap; margin:.6rem 0; }
+  .totals div small { display:block; color:var(--muted); }
+  .totals div span { font-size:1.3rem; font-weight:600; font-variant-numeric: tabular-nums; }
+  .bar { display:grid; grid-template-columns: 9rem 1fr 6rem; gap:.6rem; align-items:center; margin:.3rem 0; }
+  .bar .track { background:var(--line); border-radius:4px; height:.7rem; }
+  .bar .fill { background:var(--accent); height:100%; border-radius:4px; }
+  .bar .amt { text-align:right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 34rem) { .bar { grid-template-columns: 6rem 1fr 5rem; } }
   [hidden] { display:none !important; }
   @media (max-width: 34rem) { .pair { grid-template-columns: 1fr; } }
 </style>
@@ -53,6 +63,9 @@
     <button id="refresh" type="button">Run checks</button>
   </div>
   <div id="message" class="msg" hidden></div>
+
+  <h2>Spending</h2>
+  <div id="spending"></div>
 
   <h2>Needs your attention</h2>
   <div id="attention"></div>
@@ -278,6 +291,63 @@
     });
   }
 
+  function renderSpending(sum) {
+    var box = $('spending');
+    box.textContent = '';
+    if (!sum.month) {
+      box.appendChild(el('p', 'empty', 'No spending yet. Import a statement to see where the money went.'));
+      return;
+    }
+    var i = sum.months.indexOf(sum.month);
+    var nav = el('div', 'month');
+    var older = button('\u25C0', function () { return loadSpending(sum.months[i + 1]); }, true);
+    older.disabled = i < 0 || i >= sum.months.length - 1;
+    older.setAttribute('aria-label', 'Earlier month');
+    var newer = button('\u25B6', function () { return loadSpending(sum.months[i - 1]); }, true);
+    newer.disabled = i <= 0;
+    newer.setAttribute('aria-label', 'Later month');
+    nav.appendChild(older);
+    nav.appendChild(el('strong', '', sum.month));
+    nav.appendChild(newer);
+    box.appendChild(nav);
+
+    var totals = el('div', 'totals');
+    var spent = el('div');
+    spent.appendChild(el('small', '', 'Spent'));
+    spent.appendChild(el('span', '', money(sum.spent)));
+    totals.appendChild(spent);
+    var income = el('div');
+    income.appendChild(el('small', '', 'Money in'));
+    income.appendChild(el('span', '', money(sum.income)));
+    totals.appendChild(income);
+    box.appendChild(totals);
+    if (Number(sum.previousMonthSpent) > 0) {
+      var diff = Number(sum.spent) - Number(sum.previousMonthSpent);
+      box.appendChild(el('p', 'note', (diff >= 0 ? 'Up ' : 'Down ') + money(Math.abs(diff)) + ' from the month before ('
+        + money(sum.previousMonthSpent) + ').'));
+    }
+    var max = sum.categories.reduce(function (m, c) { return Math.max(m, Number(c.total)); }, 0);
+    sum.categories.forEach(function (c) {
+      var row = el('div', 'bar');
+      row.appendChild(el('span', '', c.label));
+      var track = el('div', 'track');
+      var fill = el('div', 'fill');
+      fill.style.width = (max > 0 ? Math.max(2, Math.round(100 * Number(c.total) / max)) : 0) + '%';
+      track.appendChild(fill);
+      row.appendChild(track);
+      row.appendChild(el('span', 'amt', money(c.total)));
+      box.appendChild(row);
+    });
+    box.appendChild(el('p', 'note', 'Each purchase is counted once: a receipt matched to its bank line, card payments and transfers are left out.'));
+  }
+
+  function loadSpending(month) {
+    return api('/api/summary' + (month ? '?month=' + encodeURIComponent(month) : '')).then(function (r) {
+      if (!r.ok) { problem(r, 'Could not load the spending summary.'); return; }
+      renderSpending(r.body);
+    });
+  }
+
   function loadAttention() {
     return Promise.all([api('/api/matches'), api('/api/anomalies'), api('/api/questions')]).then(function (r) {
       var bad = r.filter(function (x) { return !x.ok; })[0];
@@ -298,7 +368,7 @@
     });
   }
   function loadAll() {
-    return Promise.all([loadAttention(), loadSubscriptions(), loadUncategorized()]);
+    return Promise.all([loadSpending(), loadAttention(), loadSubscriptions(), loadUncategorized()]);
   }
 
   $('refresh').addEventListener('click', function () {
